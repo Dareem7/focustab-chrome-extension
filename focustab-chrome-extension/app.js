@@ -1,0 +1,15 @@
+const DEFAULT_SECONDS=25*60;
+let seconds=DEFAULT_SECONDS, interval=null, running=false, tasks=[];
+const $=id=>document.getElementById(id);
+const storage={
+ async get(key,fallback){if(globalThis.chrome?.storage?.local){const data=await chrome.storage.local.get(key);return data[key]??fallback}try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}},
+ async set(key,value){if(globalThis.chrome?.storage?.local)return chrome.storage.local.set({[key]:value});localStorage.setItem(key,JSON.stringify(value))}
+};
+function showTime(){const m=String(Math.floor(seconds/60)).padStart(2,"0"),s=String(seconds%60).padStart(2,"0");$("timerDisplay").textContent=`${m}:${s}`;document.title=`${m}:${s} · FocusTab`}
+function stop(message){clearInterval(interval);interval=null;running=false;$("startBtn").textContent="Start focus";$("timerStatus").textContent=message}
+$("startBtn").addEventListener("click",()=>{if(running){stop("Paused. Resume when you're ready.");return}if(seconds<=0)seconds=DEFAULT_SECONDS;running=true;$("startBtn").textContent="Pause";$("timerStatus").textContent="You're doing great. Keep going.";interval=setInterval(()=>{seconds--;showTime();if(seconds<=0)stop("Session complete. Take a short break!")},1000)});
+$("resetBtn").addEventListener("click",()=>{stop("25 minutes of focused work");seconds=DEFAULT_SECONDS;showTime()});
+function render(){const list=$("taskList");list.replaceChildren();const done=tasks.filter(t=>t.done).length;$("taskCount").textContent=`${tasks.length} tasks · ${done} done`;$("emptyState").hidden=tasks.length>0;
+ for(const task of tasks){const li=document.createElement("li"),check=document.createElement("input"),label=document.createElement("span"),del=document.createElement("button");check.type="checkbox";check.checked=task.done;check.addEventListener("change",async()=>{task.done=check.checked;await storage.set("tasks",tasks);render()});label.textContent=task.text;del.textContent="×";del.className="delete";del.type="button";del.setAttribute("aria-label","Delete task");del.addEventListener("click",async()=>{tasks=tasks.filter(t=>t.id!==task.id);await storage.set("tasks",tasks);render()});if(task.done)li.classList.add("done");li.append(check,label,del);list.append(li)}}
+$("taskForm").addEventListener("submit",async e=>{e.preventDefault();const text=$("taskInput").value.trim();if(!text)return;tasks.push({id:crypto.randomUUID(),text,done:false});await storage.set("tasks",tasks);$("taskInput").value="";render()});
+async function init(){const now=new Date();$("dateLabel").textContent=now.toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"});const h=now.getHours();$("greeting").textContent=h<12?"Good morning.":h<18?"Good afternoon.":"Good evening.";tasks=await storage.get("tasks",[]);render();showTime()}init();
